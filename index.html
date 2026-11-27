@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>辦公室抓猴子</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful arcade, office chaos
+   IDEA: the B1109 floor plan becomes the game board, monkeys pop up at real spots
+   PICTURE: top-down office plan drawn from the warehouse-map coordinates; turns upright on phones
+   COLOUR and TYPE: banana yellow housing, charcoal, alarm red; office floor beige; Bungee + Noto Sans TC
+   LAYOUT: compact header with retry, HUD, chaos bar, ticker, plan as large as the screen allows */
+:root{color-scheme:light dark;--bg:light-dark(#ffcc33,#1d1a17);--ink:light-dark(#2a2523,#fff3cf);--card:light-dark(#fff8e1,#2a2523);--red:#e8453c;--dark:#2a2523}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.wrap{max-width:780px;margin:0 auto;padding:14px max(3vw,10px) 24px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.top>div{flex:1}
+h1{font-weight:900;font-size:clamp(24px,7vw,40px);line-height:1.05;margin:0}
+.sub{font-weight:700;font-size:14px;opacity:.75;margin-top:2px}
+.hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.box{background:var(--card);border:3px solid var(--dark);border-radius:12px;padding:4px 10px;box-shadow:0 4px 0 var(--dark)}
+.box b{display:block;font:400 clamp(20px,6vw,30px)/1.1 Bungee,sans-serif}
+.box small{font-size:13px;font-weight:700;opacity:.75}
+.chaos{display:flex;align-items:center;gap:8px;margin:12px 0 6px;font-weight:700;font-size:14px}
+.bar{flex:1;height:14px;border:3px solid var(--dark);border-radius:99px;background:var(--card);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff9f1c,var(--red));transition:width .25s}
+#ticker{min-height:24px;font-weight:700;font-size:14px;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ticker.bad{color:var(--red)}
+.frame{position:relative;border:6px solid var(--dark);border-radius:18px;box-shadow:0 8px 0 var(--dark);background:#e9e1d3;overflow:hidden}
+#plan{display:block;width:100%;height:auto;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:crosshair}
+#plan.shake{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.lb{font-family:"Noto Sans TC",sans-serif;font-weight:700;text-anchor:middle;pointer-events:none}
+.mon{transform-box:fill-box;transform-origin:50% 100%;animation:pop .16s ease-out}
+.mon.gold{color:#f4b400!important;filter:drop-shadow(0 0 5px #fff36b)}
+.mon.hit{animation:caught .25s ease-in forwards}
+.mon.run{animation:run .3s ease-in forwards}
+@keyframes pop{from{transform:scale(.1)}}
+@keyframes caught{to{transform:scale(.2) rotate(40deg);opacity:0}}
+@keyframes run{to{transform:translateX(60px) scale(.5);opacity:0}}
+.fx{font-family:"Noto Sans TC",sans-serif;font-weight:900;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px;pointer-events:none;transform-box:fill-box;animation:up .8s ease-out forwards}
+@keyframes up{to{transform:translateY(-34px);opacity:0}}
+.bub{font-family:"Noto Sans TC",sans-serif;font-weight:900;font-size:15px;text-anchor:middle;fill:#5b3a1e;paint-order:stroke;stroke:#fff;stroke-width:5px;pointer-events:none}
+.tag{font-family:"Noto Sans TC",sans-serif;font-weight:900;font-size:12px;text-anchor:middle;fill:#fff;pointer-events:none}
+.hearts{transform-box:fill-box;transform-origin:50% 100%;animation:float 1s ease-in-out infinite alternate}
+@keyframes float{to{transform:translateY(-6px) scale(1.1)}}
+#tint{pointer-events:none;transition:opacity .3s}
+.net{transform-box:fill-box;transform-origin:center;animation:net .25s ease-out forwards;pointer-events:none}
+@keyframes net{from{transform:scale(.5) rotate(-30deg)}to{transform:scale(1.1);opacity:0}}
+#flash{position:absolute;inset:0;pointer-events:none;display:none;place-items:center;
+ background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.97),rgba(255,182,210,.9) 45%,rgba(255,105,170,.7));animation:glow .5s ease-in-out infinite alternate}
+#flash.on{display:grid}
+#flash b{font-weight:900;font-size:clamp(30px,9vw,52px);color:#e0306f;text-shadow:0 3px 0 #fff;text-align:center;line-height:1.15}
+#flash svg{position:absolute;width:34px;height:34px;animation:rise 1.6s linear infinite}
+@keyframes glow{from{opacity:.93}to{opacity:.75}}
+@keyframes rise{from{transform:translateY(40px);opacity:0}30%{opacity:1}to{transform:translateY(-80px);opacity:0}}
+.ov{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(29,26,23,.6)}
+.ov[hidden]{display:none}
+.panel{background:var(--card);color:var(--ink);border:4px solid var(--dark);border-radius:20px;box-shadow:0 8px 0 var(--dark);padding:22px;max-width:420px;width:100%;text-align:center;max-height:92vh;overflow:auto}
+.panel h2{font-weight:900;font-size:28px;line-height:1.1;margin:0 0 8px}
+.panel ul{text-align:left;padding-left:20px;margin:10px 0 16px}
+.panel li{margin:4px 0}
+.big{font:400 clamp(44px,14vw,64px)/1 Bungee,sans-serif;margin:6px 0}
+.rank{display:inline-block;background:var(--red);color:#fff;font-weight:900;border-radius:99px;padding:4px 14px;margin-bottom:6px}
+button{font:900 20px "Noto Sans TC",sans-serif;background:var(--red);color:#fff;border:3px solid var(--dark);border-radius:14px;padding:12px 28px;min-height:52px;box-shadow:0 5px 0 var(--dark);cursor:pointer}
+button.sm{font-size:16px;padding:6px 14px;min-height:44px;border-radius:12px;box-shadow:0 4px 0 var(--dark);background:var(--card);color:var(--ink);white-space:nowrap}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 var(--dark)}
+button:focus-visible{outline:3px solid #3a8dde;outline-offset:3px}
+.note{font-size:13px;opacity:.7;margin-top:12px}
+.frame.fever{animation:fev .25s steps(2) infinite}
+.frame.fever::after{content:"";position:absolute;inset:0;background:rgba(255,120,0,.13);pointer-events:none}
+@keyframes fev{50%{border-color:#ff6a00;box-shadow:0 8px 0 var(--dark),0 0 26px #ff9f1c}}
+#feverTag{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:none;font:400 clamp(22px,7vw,32px)/1 Bungee,sans-serif;color:#ff5a1f;text-shadow:0 3px 0 #fff;pointer-events:none;z-index:2;white-space:nowrap}
+.frame.fever #feverTag{display:block}
+.btns{display:flex;gap:8px}
+.submit{display:flex;gap:8px;margin:8px 0 4px}
+.submit input{flex:1;font:700 16px "Noto Sans TC",sans-serif;padding:10px 12px;border:3px solid var(--dark);border-radius:12px;min-height:48px;background:#fff;color:#2a2523}
+.submit input:focus-visible{outline:3px solid #3a8dde;outline-offset:2px}
+#send{font-size:18px;padding:8px 16px;min-height:48px}
+#send:disabled{opacity:.5}
+#lbMsg{min-height:22px;font-size:14px;font-weight:700;margin-bottom:10px}
+#lbList{list-style:none;padding:0;margin:8px 0 16px;text-align:left;counter-reset:r}
+#lbList li{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:2px dashed rgba(127,110,90,.35);counter-increment:r}
+#lbList li::before{content:counter(r);font:400 18px Bungee,sans-serif;width:30px;flex:none}
+#lbList li:nth-child(1)::before{color:#e0a100}#lbList li:nth-child(2)::before{color:#9aa3ad}#lbList li:nth-child(3)::before{color:#c27c3a}
+#lbList li span{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lbList li small{opacity:.6;font-size:13px}
+#lbList li b{font:400 20px Bungee,sans-serif}
+#lbList li.me{background:#ffe08a;color:#2a2523;border-radius:10px}
+#lbList li.empty{justify-content:center;opacity:.7}#lbList li.empty::before{content:none}
+@media(max-width:600px){
+ .wrap{padding:8px 8px 16px}.top{margin-bottom:6px}.sub{font-size:13px}
+ .hud{gap:6px;margin-bottom:4px}.box{padding:1px 8px;border-width:2px;box-shadow:0 3px 0 var(--dark)}.box b{font-size:20px}.box small{font-size:12px}
+ .chaos{margin:8px 0 2px;font-size:13px}#ticker{font-size:13px;margin-bottom:4px}
+ .frame{border-width:4px;border-radius:14px;box-shadow:0 5px 0 var(--dark)}
+}
+@media(prefers-reduced-motion:reduce){#plan.shake{animation:none}.mon{animation:none}#flash,#flash svg{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="top">
+  <div><h1>辦公室抓猴子</h1><div class="sub">物流管理部辦公室 B1109</div></div>
+  <div class="btns"><button class="sm" id="lbBtn">排行榜</button><button class="sm" id="retry">↻ 重來</button></div>
+ </div>
+ <div class="hud">
+  <div class="box"><small>分數</small><b id="score">0</b></div>
+  <div class="box"><small>剩餘秒數</small><b id="time">60</b></div>
+  <div class="box"><small>連擊倍率</small><b id="combo">x1</b></div>
+ </div>
+ <div class="chaos"><span>辦公室亂度</span><div class="bar"><i id="chaos"></i></div></div>
+ <div id="ticker">猴子已經在門口探頭了…</div>
+ <div class="frame">
+  <svg id="plan" viewBox="-8 -8 546 443" xmlns="http://www.w3.org/2000/svg">
+   <defs>
+    <pattern id="tile" width="44" height="44" patternUnits="userSpaceOnUse"><rect width="44" height="44" fill="#e9e1d3"/><path d="M44 0V44" stroke="#dcd2c0" stroke-width="1"/></pattern>
+    <symbol id="mk" viewBox="0 0 100 110">
+     <path d="M44 14q6-12 14-4q-6 0-6 8z" fill="currentColor"/>
+     <circle cx="17" cy="44" r="13" fill="currentColor"/><circle cx="83" cy="44" r="13" fill="currentColor"/>
+     <circle cx="17" cy="44" r="7" fill="#f2c9a0"/><circle cx="83" cy="44" r="7" fill="#f2c9a0"/>
+     <ellipse cx="50" cy="100" rx="28" ry="18" fill="currentColor"/>
+     <circle cx="50" cy="46" r="32" fill="currentColor"/>
+     <circle cx="40" cy="42" r="11" fill="#f2c9a0"/><circle cx="60" cy="42" r="11" fill="#f2c9a0"/>
+     <ellipse cx="50" cy="58" rx="23" ry="17" fill="#f2c9a0"/>
+     <circle cx="41" cy="42" r="4" fill="#222"/><circle cx="59" cy="42" r="4" fill="#222"/>
+     <circle cx="42.5" cy="40.5" r="1.4" fill="#fff"/><circle cx="60.5" cy="40.5" r="1.4" fill="#fff"/>
+     <circle cx="46" cy="54" r="1.6" fill="#7a4a2a"/><circle cx="54" cy="54" r="1.6" fill="#7a4a2a"/>
+     <path d="M40 61q10 10 20 0" fill="none" stroke="#222" stroke-width="3" stroke-linecap="round"/>
+     <circle cx="22" cy="96" r="8" fill="#f2c9a0"/><circle cx="78" cy="96" r="8" fill="#f2c9a0"/>
+    </symbol>
+    <symbol id="boss" viewBox="0 0 100 110">
+     <path d="M16 110q0-34 34-34t34 34z" fill="#f3f3f3" stroke="#c9c9c9" stroke-width="2"/>
+     <path d="M46 80h8l3 24-7 6-7-6z" fill="#c0392b"/><path d="M44 77h12l-3 6h-6z" fill="#c0392b"/>
+     <circle cx="50" cy="46" r="28" fill="#f6d2b0"/>
+     <path d="M22 44q0-32 28-32t28 32q-4-16-28-16t-28 16z" fill="#4a4a4a"/>
+     <circle cx="39" cy="46" r="7.5" fill="none" stroke="#222" stroke-width="2.6"/><circle cx="61" cy="46" r="7.5" fill="none" stroke="#222" stroke-width="2.6"/>
+     <path d="M46.5 46h7" stroke="#222" stroke-width="2.6"/>
+     <circle cx="39" cy="46" r="2.6" fill="#1b1b1b"/><circle cx="61" cy="46" r="2.6" fill="#1b1b1b"/>
+     <ellipse cx="30" cy="57" rx="5" ry="3" fill="#f59aa6"/><ellipse cx="70" cy="57" rx="5" ry="3" fill="#f59aa6"/>
+     <path d="M43 62q7 5 14 0" fill="none" stroke="#8a3b3b" stroke-width="3" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="huang" viewBox="0 0 100 130">
+     <rect x="34" y="100" width="12" height="28" rx="4" fill="#2b3445"/><rect x="54" y="100" width="12" height="28" rx="4" fill="#2b3445"/>
+     <rect x="16" y="66" width="12" height="30" rx="6" fill="#9a6b44"/><rect x="72" y="66" width="12" height="30" rx="6" fill="#9a6b44"/>
+     <rect x="26" y="62" width="48" height="44" rx="12" fill="#9a6b44"/>
+     <circle cx="22" cy="96" r="6" fill="#f6d2b0"/><circle cx="78" cy="96" r="6" fill="#f6d2b0"/>
+     <circle cx="50" cy="36" r="28" fill="#f6d2b0"/>
+     <path d="M22 36q0-30 28-30t28 30q-6-14-28-14t-28 14z" fill="#c4c4c4"/>
+     <circle cx="39" cy="38" r="7.5" fill="none" stroke="#222" stroke-width="2.6"/><circle cx="61" cy="38" r="7.5" fill="none" stroke="#222" stroke-width="2.6"/>
+     <path d="M46.5 38h7" stroke="#222" stroke-width="2.6"/>
+     <circle cx="39" cy="38" r="2.6" fill="#1b1b1b"/><circle cx="61" cy="38" r="2.6" fill="#1b1b1b"/>
+     <ellipse cx="29" cy="49" rx="5" ry="3" fill="#f59aa6"/><ellipse cx="71" cy="49" rx="5" ry="3" fill="#f59aa6"/>
+     <path d="M41 52q9 8 18 0" fill="none" stroke="#8a3b3b" stroke-width="3" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ll" viewBox="0 0 100 130">
+     <rect x="34" y="100" width="12" height="28" rx="4" fill="#3b3f47"/><rect x="54" y="100" width="12" height="28" rx="4" fill="#3b3f47"/>
+     <rect x="16" y="66" width="12" height="30" rx="6" fill="#3a6ea5"/><rect x="72" y="66" width="12" height="30" rx="6" fill="#3a6ea5"/>
+     <rect x="26" y="62" width="48" height="44" rx="12" fill="#3a6ea5"/>
+     <circle cx="22" cy="96" r="6" fill="#f6d2b0"/><circle cx="78" cy="96" r="6" fill="#f6d2b0"/>
+     <circle cx="50" cy="36" r="28" fill="#f6d2b0"/>
+     <path d="M22 34q2-30 28-30t28 30l-8-10-6 6-6-8-8 7-6-7-6 8-6-5z" fill="#1d1d1d"/>
+     <circle cx="40" cy="38" r="3.6" fill="#1b1b1b"/><circle cx="60" cy="38" r="3.6" fill="#1b1b1b"/>
+     <circle cx="41.2" cy="36.8" r="1.2" fill="#fff"/><circle cx="61.2" cy="36.8" r="1.2" fill="#fff"/>
+     <ellipse cx="30" cy="48" rx="6" ry="3.5" fill="#f59aa6"/><ellipse cx="70" cy="48" rx="6" ry="3.5" fill="#f59aa6"/>
+     <path d="M41 51q9 9 18 0" fill="#8a3b3b"/>
+    </symbol>
+    <symbol id="gf" viewBox="0 0 100 130">
+     <path d="M30 98h40l6 18H24z" fill="#4b3b5e"/>
+     <rect x="38" y="112" width="9" height="16" rx="4" fill="#f6d2b0"/><rect x="53" y="112" width="9" height="16" rx="4" fill="#f6d2b0"/>
+     <rect x="16" y="66" width="12" height="30" rx="6" fill="#f2c94c"/><rect x="72" y="66" width="12" height="30" rx="6" fill="#f2c94c"/>
+     <rect x="26" y="62" width="48" height="40" rx="12" fill="#f2c94c"/>
+     <circle cx="22" cy="96" r="6" fill="#f6d2b0"/><circle cx="78" cy="96" r="6" fill="#f6d2b0"/>
+     <circle cx="50" cy="10" r="11" fill="#1d1d1d"/>
+     <circle cx="50" cy="38" r="28" fill="#f6d2b0"/>
+     <path d="M21 42q-2-32 29-32t29 32q-8-18-29-18t-29 18z" fill="#1d1d1d"/>
+     <path d="M41 39q-3-3-6 0M65 39q-3-3-6 0" fill="none" stroke="#1b1b1b" stroke-width="2.6" stroke-linecap="round"/>
+     <ellipse cx="30" cy="49" rx="6" ry="3.5" fill="#f59aa6"/><ellipse cx="70" cy="49" rx="6" ry="3.5" fill="#f59aa6"/>
+     <path d="M43 52q7 6 14 0" fill="none" stroke="#8a3b3b" stroke-width="3" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="heart" viewBox="-12 -10 24 22"><path d="M0 -2C-4 -10-12 -6-10 1-8 6-2 9 0 11 2 9 8 6 10 1 12-6 4-10 0-2z" fill="#ff4d8d" stroke="#fff" stroke-width="1.5"/></symbol>
+   </defs>
+   <g id="world">
+    <g id="office"></g>
+    <g id="mess"></g>
+    <g id="actors"></g>
+    <g id="people"></g>
+    <rect id="tint" x="-8" y="-8" width="546" height="443" fill="rgba(80,160,255,.16)" opacity="0"/>
+    <g id="fxl"></g>
+   </g>
+  </svg>
+  <div id="feverTag">FEVER ×2</div>
+  <div id="flash"><b>閃光彈！<br>LL 牽手手</b></div>
+ </div>
+ <p class="note">配置依物料儲存室導覽圖的 B1109 繪製，比例為示意。最高紀錄：<span id="best">0</span> 分</p>
+</div>
+
+<div class="ov" id="start">
+ <div class="panel">
+  <h2>猴子闖進物流管理部了！</h2>
+  <ul>
+   <li>猴子會從座位、標籤機、收發電腦、冰箱這些地方冒出來，<b>點牠</b>就抓到，+1 分</li>
+   <li><b>金色猴子</b> +5 分，再加 3 秒</li>
+   <li>連續抓到會提高倍率，失手就歸零</li>
+   <li><b>勛哥</b>會出來巡視，<b>別點到他</b>，會扣 5 分和 5 秒</li>
+   <li><b>黃大哥</b>推籠車經過時會順手清紙屑，點他能讓猴子慢動作 5 秒。但他有時會來鬧場，把網子拿走 3 秒自己抓</li>
+   <li><b>LL</b> 一場只出現一次：點他 +10 分，但會丟出牽手閃光彈，畫面被閃 4 秒</li>
+   <li>連擊到 20 會進入 <b>FEVER</b>：5 秒內猴子狂冒出來、分數加倍</li>
+   <li>猴子跑掉會搞破壞，亂度滿了就下班不了</li>
+  </ul>
+  <button id="go">開始上班</button>
+ </div>
+</div>
+
+<div class="ov" id="end" hidden>
+ <div class="panel">
+  <h2 id="endTitle">下班囉！</h2>
+  <div class="big" id="final">0</div>
+  <div class="rank" id="rank">實習生</div>
+  <p id="endMsg"></p>
+  <div id="submitBox">
+   <div class="submit"><input id="pname" maxlength="10" placeholder="輸入名字上排行榜" autocomplete="nickname"><button id="send">上傳</button></div>
+   <div id="lbMsg"></div>
+  </div>
+  <button id="again">再上一次班</button>
+ </div>
+</div>
+
+<div class="ov" id="lb" hidden>
+ <div class="panel">
+  <h2>排行榜</h2>
+  <ol id="lbList"></ol>
+  <button id="lbClose">關閉</button>
+ </div>
+</div>
+
+<script>
+{
+const SCRIPT_URL='https://script.google.com/macros/s/AKfycbzUQnYqUAR4A68iDMK3TBL6a2StVyN0-HMZdbKa64CbsCOwKrENEd2zyqWT8PVfHpsh-w/exec'; // ← 貼上 Google Apps Script 部署後的網址
+const $=s=>document.querySelector(s);
+const NS='http://www.w3.org/2000/svg';
+const svg=$('#plan'),world=$('#world'),actors=$('#actors'),fxl=$('#fxl'),mess=$('#mess'),people=$('#people'),tint=$('#tint'),flash=$('#flash');
+let ROT=0; // 0 = 橫向；90 = 手機直向（整張圖轉正，人物文字反向轉回來）
+const UP=()=>ROT?[1,0]:[0,-1];
+
+/* ---- 依導覽圖 B1109 配置繪製（530×427） ---- */
+const R=(x,y,w,h,f,o='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${o}/>`;
+const T=(x,y,t,s=13,c='#5b5446')=>`<text class="lb" x="${x}" y="${y}" font-size="${s}" fill="${c}"${ROT?` transform="rotate(${ROT} ${x} ${y})"`:''}>${t}</text>`;
+const DESK='#d8c3a5',DS='stroke="#b9a382" stroke-width="1"',CAB='#dcd6c2',PART='#8d8f93';
+const SEATS=[['黃大哥',34,-1],['小蘇',92,-1],['賢哥',146,-1],['索尼',34,1],['郭大哥',92,1],['Miss沈',146,1]];
+const CELL={34:[2,61],92:[65,119],146:[123,167]};
+function buildOffice(){
+ let o=R(0,0,530,427,'url(#tile)');
+ SEATS.forEach(([n,py,dir])=>{
+  const ax=dir<0?0:319,c=CELL[py],top=py===34;
+  o+=R(ax,c[0],26,c[1]-c[0],DESK,DS)+R(dir<0?26:283,top?c[0]:c[1]-24,36,24,DESK,DS);
+  o+=R(dir<0?ax+16:ax+5,py-14,5,28,'#1d1f24');
+  const cx=dir<0?80:266;o+=`<circle cx="${cx}" cy="${py}" r="10" fill="#30343b"/>`+T(cx+(dir<0?40:-40),py+5,n,13,'#3b3f47');
+ });
+ [61,119].forEach(y=>{o+=R(0,y,112,4,PART)+R(238,y,107,4,PART)});
+ o+=R(0,0,112,3,PART)+R(238,0,107,3,PART)+R(0,169,143,4,PART)+R(207,169,138,4,PART);
+ o+=R(140,1,60,18,CAB,DS)+R(146,4,22,12,'#f2e27a')+R(172,4,22,12,'#fff')+T(170,34,'文具櫃',12);
+ o+=R(0,173,143,27,DESK,DS)+R(70,177,34,20,'#cfcfcf');
+ o+=R(2,202,58,26,'#c4c8cc',DS)+R(8,206,20,18,'#c9a064')+R(32,206,22,18,'#2b6cb0');
+ o+=R(64,202,46,26,'none','stroke="#2f8a3e" stroke-width="2.5"')+[1,2,3,4,5,6].map(i=>`<path d="M${64+i*46/7} 202v26" stroke="#2f8a3e" stroke-width="1"/>`).join('')+T(56,242,'高架／籠車',12);
+ o+=R(0,232,22,32,CAB,DS)+R(0,266,22,32,CAB,DS);
+ o+=R(0,300,22,46,CAB,DS)+R(22,306,4,16,'#111')+R(22,326,4,14,'#111')+T(46,350,'收發電腦',12);
+ [214,258,304].forEach(x=>{o+=R(x,197,34,26,'#c49a5e')+R(x+3,200,28,20,'#f1e27a')});o+=T(275,238,'回收桶',12);
+ o+=R(207,287,216,58,DESK,DS)+T(315,320,'大長桌',13,'#8a7458');
+ [[250,270],[320,270],[390,270]].forEach(([x,y])=>{o+=R(x-18,y-8,36,14,'#5b5f66',' rx="3"')+R(x-6,y-6,16,10,'#d2ad73')});
+ [290,375].forEach(x=>{o+=R(x,352,55,48,'#2b2b2b')+R(x+8,360,22,22,'#d2ad73')});o+=T(360,416,'棧板',12);
+ o+=R(345,0,185,120,'#efe9dd')+R(385,2,140,12,'#f4f4f2',DS)+R(351,8,22,40,CAB,DS);
+ o+=R(412,46,114,22,DESK,DS)+R(504,18,22,50,DESK,DS)+R(448,48,28,4,'#1d1f24')+`<circle cx="462" cy="31" r="10" fill="#30343b"/>`;
+ o+=R(412,73,114,16,DESK,DS)+`<circle cx="445" cy="100" r="8" fill="#30343b"/><circle cx="480" cy="100" r="8" fill="#30343b"/>`;
+ o+=R(500,92,24,24,'#f8f8f6','stroke="#b0b4b8" stroke-width="1.5"')+T(512,108,'冰箱',9,'#7b8794');
+ o+=T(378,100,'經理室',14,'#3b3f47');
+ o+='<path d="M345 0V120H355M395 120H530" fill="none" stroke="#4b4f57" stroke-width="4"/>';
+ o+=R(416,123,107,40,DESK,DS)+R(425,132,26,22,'#1b1c1f')+R(458,132,26,22,'#1b1c1f')+R(500,128,14,30,'#2a2d33')+T(470,178,'標籤機',12);
+ o+=R(425,200,47,145,DESK,DS);
+ o+=R(482,177,44,25,'#eef0f1',DS)+R(484,179,40,8,'#2c3e70');
+ o+=R(480,205,45,24,'#3d434b')+T(502,222,'碎紙機',9,'#fff');
+ o+=R(475,231,55,110,DESK,DS)+R(482,245,40,22,'#e8e8e8')+R(482,295,40,30,'#3b5b8a')+T(502,288,'郵資機',11);
+ o+=R(470,352,48,46,'#26282b')+R(474,356,20,12,'#c9a064')+R(496,356,20,12,'#c9a064')+R(474,370,20,12,'#c9a064');
+ o+=R(292,404,22,22,CAB,DS)+[316,342,368].map(x=>R(x,404,24,22,'#1c1e22')+R(x+4,408,16,2,'#6a8f6a')).join('')+T(355,400,'機櫃',12)+`<circle cx="402" cy="414" r="5" fill="#c0392b"/>`;
+ o+='<path d="M0 350V0H530V427H0V402" fill="none" stroke="#4b4f57" stroke-width="6"/>';
+ [20,75,130].forEach(y=>{o+=R(-5,y,6,40,'#9fd0ee')});
+ o+=R(-5,350,6,52,'#2e9e5b')+T(16,381,'門',13,'#2e7d4f');
+ $('#office').innerHTML=o;
+}
+function orient(){
+ const p=innerWidth<700&&innerHeight>innerWidth*1.1,r=p?90:0;
+ if(r===ROT&&$('#office').childElementCount)return;
+ ROT=r;
+ svg.setAttribute('viewBox',ROT?'-8 -8 443 546':'-8 -8 546 443');
+ world.setAttribute('transform',ROT?'translate(0 530) rotate(-90)':'');
+ buildOffice();
+}
+
+/* ---- 猴子出沒點（x,y 為腳底位置）---- */
+const SPOTS=[
+ {n:'黃大哥座位',x:44,y:52,lose:'黃大哥的茶杯被打翻了'},
+ {n:'小蘇座位',x:44,y:110,lose:'小蘇的鍵盤被按成亂碼'},
+ {n:'賢哥座位',x:44,y:164,lose:'賢哥的 Move In 排程被撕了'},
+ {n:'索尼座位',x:301,y:52,lose:'索尼的鋼瓶清單被藏起來'},
+ {n:'郭大哥座位',x:301,y:110,lose:'郭大哥的化學品單據被咬爛'},
+ {n:'Miss沈座位',x:301,y:164,lose:'保稅文件被丟滿地'},
+ {n:'經理室',x:440,y:70,lose:'經理室的文件亂飛'},
+ {n:'文具櫃',x:170,y:24,lose:'便利貼被撒了一地'},
+ {n:'標籤機',x:455,y:160,lose:'標籤被亂貼一通'},
+ {n:'印表機',x:503,y:205,lose:'印表機卡紙了'},
+ {n:'郵資機',x:502,y:330,lose:'郵票被貼滿牆'},
+ {n:'收發電腦',x:24,y:340,lose:'收發單據被搶走了'},
+ {n:'高架籠車',x:62,y:228,lose:'籠車被推走了'},
+ {n:'冰箱',x:500,y:118,lose:'冰箱的便當被偷吃了'},
+ {n:'回收桶',x:275,y:224,lose:'紙屑翻了一地'},
+ {n:'大長桌',x:240,y:338,lose:'大長桌堆滿香蕉皮'},
+ {n:'棧板',x:402,y:394,lose:'棧板上的紙箱被拆開'},
+ {n:'機櫃',x:342,y:420,lose:'網路線被拔掉了'},
+ {n:'雜物區',x:494,y:396,lose:'雜物區被翻得亂七八糟'},
+ {n:'門口',x:30,y:396,lose:'猴子把門口堵住了'},
+ {n:'走道',x:175,y:250,lose:'走道被香蕉皮鋪滿'},
+];
+const ROUTES=[[[-10,376],[175,376],[175,34],[96,34]],[[96,34],[175,34],[175,250],[410,250],[175,250],[175,376],[-10,376]],[[-10,376],[175,376],[175,250],[420,250],[420,270]]];
+const LL_ROUTES=[[[-10,376],[175,376],[175,250],[410,250],[410,180],[540,180]],[[-10,376],[175,376],[175,60],[230,60],[230,250],[175,250],[175,376],[-10,376]]];
+const HELP=['慢慢來比較快','上班好涼～','抽菸好爽'];
+const RANKS=[[0,'實習生','猴子還在笑你，明天再加油。'],[20,'收發小幫手','至少收發電腦保住了。'],[50,'庫房老手','部門的猴子都怕你三分。'],[90,'物流管理部王牌','標籤機和冰箱都靠你守住了。'],[140,'猴王剋星','勛哥親自頒獎，全部門都靠你了！']];
+
+const live=new Map();let cool=new Map(),walkers=[];
+let gid=0,score=0,combo=0,time=60,chaos=0,running=false,last=0,elapsed=0,nextSpawn=0,ac=null,best=0;
+let feverUntil=0,caught=0,golds=0,lastScore=0,lastCaught=0,lastGold=0,lastName='';
+try{lastName=localStorage.getItem('officeMonkeyName')||''}catch(e){}
+let nextHuang=0,llAt=0,llDone=false,slowUntil=0,netUntil=0,nextSteal=0,flashUntil=0,huangCount=0;
+try{best=+localStorage.getItem('officeMonkeyBest2')||0}catch(e){}
+$('#best').textContent=best;
+
+const pick=a=>a[Math.random()*a.length|0];
+function beep(f,d,type){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const os=ac.createOscillator(),g=ac.createGain();os.type=type||'square';os.frequency.setValueAtTime(f,ac.currentTime);os.frequency.exponentialRampToValueAtTime(f*1.6,ac.currentTime+d);g.gain.setValueAtTime(.06,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);os.connect(g).connect(ac.destination);os.start();os.stop(ac.currentTime+d)}catch(e){}}
+const mult=()=>Math.min(5,1+Math.floor(combo/5));
+function el(tag,attrs,par){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(par)par.appendChild(e);return e}
+const upright=(x,y)=>ROT?`rotate(${ROT} ${x} ${y})`:'';
+function fx(x,y,dy,txt,col,size){const w=el('g',{transform:upright(x,y)},fxl),t=el('text',{x,y:y+dy,class:'fx','font-size':size||20,fill:col||'#2a2523'},w);t.textContent=txt;setTimeout(()=>w.remove(),800)}
+function tick(txt,bad){const k=$('#ticker');k.textContent=txt;k.className=bad?'bad':''}
+function paper(){const x=20+Math.random()*490,y=20+Math.random()*390,p=el('g',{'data-x':x,'data-y':y,transform:`translate(${x} ${y}) rotate(${Math.random()*80-40})`},mess);
+ el('rect',{x:-6,y:-8,width:12,height:16,fill:'#fff',stroke:'#aaa','stroke-width':.8},p);el('path',{d:'M-3 -3h6M-3 0h6M-3 3h4',stroke:'#999','stroke-width':.8},p)}
+function hud(){$('#score').textContent=score;$('#time').textContent=Math.max(0,Math.ceil(time));$('#combo').textContent='x'+mult();$('#chaos').style.width=Math.min(100,chaos)+'%'}
+
+/* ---- 猴子與勛哥 ---- */
+function spawn(now){
+ const free=SPOTS.map((s,i)=>i).filter(i=>!live.has(i)&&!(cool.get(i)>now));if(!free.length)return;
+ const i=pick(free),s=SPOTS[i],r=Math.random();
+ const t=r<.08?'g':(elapsed>8&&r<.2&&now>=feverUntil&&![...live.values()].some(a=>a.t==='b'))?'b':'m';
+ const stay=Math.max(600,1350-elapsed*12)*(t==='g'?.65:t==='b'?1.4:1);
+ const w=el('g',{transform:upright(s.x,s.y)},actors),g=el('g',{class:'mon'+(t==='g'?' gold':''),style:'color:#8a5a35'},w);
+ el('ellipse',{cx:s.x,cy:s.y+2,rx:18,ry:5,fill:'rgba(0,0,0,.18)'},g);
+ el('use',{href:t==='b'?'#boss':'#mk',x:s.x-25,y:s.y-54,width:50,height:56},g);
+ live.set(i,{t,until:now+stay,g,w});
+}
+function remove(i,cls,now){const a=live.get(i);if(!a)return;live.delete(i);cool.set(i,now+300);a.g.classList.add(cls);setTimeout(()=>a.w.remove(),300)}
+
+/* ---- 走動的 NPC（黃大哥、LL）---- */
+function makeWalker(kind,sym,route,name,color){
+ const path=route.map(p=>p.slice()),g=el('g',{},people),body=el('g',{},g);
+ el('ellipse',{cx:0,cy:2,rx:16,ry:4,fill:'rgba(0,0,0,.18)'},body);
+ const cart=el('g',{},body);
+ el('use',{href:sym,x:-20,y:-52,width:40,height:52},body);
+ const tg=el('g',{},g);el('rect',{x:-22,y:6,width:44,height:16,rx:8,fill:color},tg);el('text',{class:'tag',x:0,y:18},tg).textContent=name;
+ const extra=el('g',{},g);
+ const bub=el('text',{class:'bub',x:0,y:-58},g);
+ const w={kind,path,idx:1,pos:{x:path[0][0],y:path[0][1]},g,body,cart,extra,bub,sayT:0,dir:1,pauseUntil:0,used:false,speed:60};
+ walkers.push(w);return w;
+}
+function wsay(w,t,d){w.bub.textContent=t;w.sayT=d||2.6}
+function moveWalker(w,dt,now){
+ if(now>=w.pauseUntil){
+  const tgt=w.path[w.idx];if(!tgt)return false;
+  const dx=tgt[0]-w.pos.x,dy=tgt[1]-w.pos.y,d=Math.hypot(dx,dy),st=w.speed*dt;
+  if(d<=st){w.pos.x=tgt[0];w.pos.y=tgt[1];w.idx++}else{w.pos.x+=dx/d*st;w.pos.y+=dy/d*st}
+  const sdx=ROT?dy:dx;if(Math.abs(sdx)>1)w.dir=sdx<0?-1:1;
+ }
+ const moving=now>=w.pauseUntil,bob=moving?Math.abs(Math.sin(now/120))*2:0;
+ w.g.setAttribute('transform',`translate(${w.pos.x} ${w.pos.y}) rotate(${ROT})`);
+ w.body.setAttribute('transform',`translate(0 ${-bob}) scale(${w.dir} 1)`);
+ const sx=ROT?w.pos.y:w.pos.x,W=ROT?427:530;
+ w.bub.setAttribute('x',Math.min(W-70,Math.max(70,sx))-sx);
+ w.sayT-=dt;if(w.sayT<=-1.5)w.bub.textContent='';
+ return true;
+}
+function killWalker(w){w.g.remove();walkers=walkers.filter(x=>x!==w)}
+function spawnHuang(now){
+ const mode=Math.random()<.5?'help':'troll',w=makeWalker('huang','#huang',pick(ROUTES),'黃大哥','#9a6b44');w.mode=mode;
+ if(mode==='help'){el('rect',{x:16,y:-26,width:26,height:22,fill:'none',stroke:'#2f8a3e','stroke-width':2.5},w.cart);el('rect',{x:20,y:-20,width:12,height:12,fill:'#c9a064'},w.cart);wsay(w,pick(HELP));tick('🧓 黃大哥推籠車經過，點他可以慢動作 5 秒')}
+ else{netUntil=now+3000;nextSteal=now+500;wsay(w,'老經驗了啦，我來！');tick('🧓 黃大哥：老經驗了啦，我來！網子被拿走 3 秒',true);beep(300,.25,'triangle')}
+}
+function spawnLL(){const w=makeWalker('ll','#ll',pick(LL_ROUTES),'LL','#3a6ea5');w.speed=75;wsay(w,'嗨～',2.5);tick('😎 LL 路過了，要不要點他？')}
+function updateWalkers(dt,now){
+ if(!walkers.some(w=>w.kind==='huang')&&now>=nextHuang)spawnHuang(now);
+ if(!llDone&&now>=llAt){llDone=true;spawnLL()}
+ for(const w of [...walkers]){
+  if(!moveWalker(w,dt,now)){killWalker(w);if(w.kind==='huang')nextHuang=now+14000+Math.random()*6000;continue}
+  if(w.kind!=='huang')continue;
+  if(w.mode==='help'){
+   for(const p of [...mess.children]){if(Math.hypot(p.dataset.x-w.pos.x,p.dataset.y-w.pos.y)<40){p.remove();chaos=Math.max(0,chaos-1.5)}}
+   if(w.sayT<=-3)wsay(w,pick(HELP));
+  }else{
+   if(now<netUntil&&now>=nextSteal){
+    const ms=[...live].filter(([,a])=>a.t!=='b');
+    if(ms.length){const [i]=pick(ms),s=SPOTS[i];huangCount++;fx(s.x,s.y,-60,'黃大哥 +1','#9a6b44',16);remove(i,'hit',now)}
+    nextSteal=now+600;
+   }
+   if(now>=netUntil&&!w.returned){w.returned=true;wsay(w,'網子還你，上班好涼～');tick('網子拿回來了，快抓！')}
+   else if(w.returned&&w.sayT<=-3)wsay(w,pick(['抽菸好爽','上班好涼～']));
+  }
+ }
+ flash.classList.toggle('on',now<flashUntil);
+}
+function tapWalker(w,now){
+ if(w.kind==='huang'){
+  if(w.mode==='help'&&!w.used){w.used=true;slowUntil=now+5000;wsay(w,'慢慢來比較快～');tick('🐢 慢動作 5 秒！');fx(w.pos.x,w.pos.y,-80,'慢動作！','#3a8dde',18);beep(330,.3,'sine')}
+  else wsay(w,pick(['上班好涼～','抽菸好爽']));
+  return;
+ }
+ if(w.used){wsay(w,'害羞～');return}
+ w.used=true;score+=10;flashUntil=now+4000;w.pauseUntil=now+4000;
+ el('use',{href:'#gf',x:10,y:-52,width:40,height:52},w.extra);
+ const hs=el('g',{class:'hearts'},w.extra);[[-6,-74,16],[14,-84,22],[32,-72,14]].forEach(([x,y,s])=>el('use',{href:'#heart',x:x-s/2,y:y-s/2,width:s,height:s},hs));
+ wsay(w,'牽手手～',4);fx(w.pos.x,w.pos.y,-92,'+10','#e0306f',22);
+ tick('💖 LL 和女同事手牽手，閃光彈干擾 4 秒！',true);beep(990,.15,'sine');setTimeout(()=>beep(1320,.2,'sine'),160);
+}
+
+/* ---- FEVER 與排行榜 ---- */
+const frame=$('.frame');
+function startFever(now){feverUntil=now+5000;tick('🔥 FEVER！5 秒分數加倍，猴子狂冒出來！');[660,880,1100].forEach((f,i)=>setTimeout(()=>beep(f,.1,'square'),i*90))}
+function lbEmpty(t){const ol=$('#lbList');ol.innerHTML='';const li=document.createElement('li');li.className='empty';li.textContent=t;ol.appendChild(li)}
+function renderTop(list,me){
+ const ol=$('#lbList');ol.innerHTML='';
+ if(!list||!list.length)return lbEmpty('還沒有人上榜，搶頭香！');
+ list.forEach(r=>{const li=document.createElement('li');if(me&&r.name===me)li.className='me';
+  const n=document.createElement('span');n.textContent=r.name;const d=document.createElement('small');d.textContent=r.date||'';const b=document.createElement('b');b.textContent=r.score;
+  li.append(n,d,b);ol.appendChild(li)});
+}
+async function api(body){
+ const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),10000);
+ try{const r=await fetch(SCRIPT_URL,body?{method:'POST',body:JSON.stringify(body),signal:ctl.signal}:{signal:ctl.signal});return await r.json()}finally{clearTimeout(t)}
+}
+async function openLB(){
+ $('#lb').hidden=false;
+ if(!SCRIPT_URL)return lbEmpty('排行榜還沒設定好');
+ lbEmpty('讀取中…');
+ try{const d=await api();if(!d.ok)throw 0;renderTop(d.top,lastName)}catch(e){lbEmpty('連不上排行榜，等一下再試')}
+}
+async function submitScore(){
+ const name=$('#pname').value.trim().slice(0,10),msg=$('#lbMsg'),btn=$('#send');
+ if(!name){msg.textContent='先輸入名字喔';return}
+ btn.disabled=true;msg.textContent='上傳中…';lastName=name;try{localStorage.setItem('officeMonkeyName',name)}catch(e){}
+ try{
+  const d=await api({name,score:lastScore,caught:lastCaught,gold:lastGold});
+  if(!d.ok){msg.textContent=d.error||'上傳失敗';btn.disabled=false;return}
+  msg.textContent=d.rank?`上榜了！你目前第 ${d.rank} 名`:'已上傳！再加油就能擠進前 20 名';
+  renderTop(d.top,name);$('#lb').hidden=false;
+ }catch(e){msg.textContent='上傳失敗，請再試一次';btn.disabled=false}
+}
+
+/* ---- 主迴圈 ---- */
+function loop(now,my){
+ if(!running||my!==gid)return;
+ const dt=Math.min(.1,(now-last)/1000);last=now;time-=dt;elapsed+=dt;
+ const slow=now<slowUntil;tint.setAttribute('opacity',slow?1:0);
+ if(slow)for(const a of live.values())a.until+=dt*600;
+ updateWalkers(dt,now);
+ frame.classList.toggle('fever',now<feverUntil);
+ if(now>=nextSpawn){spawn(now);if(elapsed>15&&Math.random()<.4)spawn(now);if(elapsed>35&&Math.random()<.3)spawn(now);
+  const gap=Math.max(360,900-elapsed*9)*(slow?1.7:1)*(now<feverUntil?.35:1);nextSpawn=now+gap*(.6+Math.random()*.8)}
+ for(const [i,a] of [...live]){
+  if(now<=a.until)continue;const s=SPOTS[i];
+  if(a.t==='b'){fx(s.x,s.y,-60,'大家辛苦了～','#1f3550',16);remove(i,'hit',now)}
+  else{chaos+=(a.t==='g'?6:10)*(now<feverUntil?.5:1);combo=0;tick('🙈 '+s.lose+'！',true);fx(s.x,s.y,-58,'跑掉了！','#e8453c');paper();paper();remove(i,'run',now)}
+ }
+ hud();
+ if(chaos>=100)return end(true);
+ if(time<=0)return end(false);
+ requestAnimationFrame(t=>loop(t,my));
+}
+
+function toWorld(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(world.getScreenCTM().inverse())}
+svg.addEventListener('pointerdown',e=>{
+ if(!running)return;
+ const p=toWorld(e),now=performance.now(),[ux,uy]=UP();
+ const net=el('g',{class:'net'},fxl);el('circle',{cx:p.x,cy:p.y,r:18,fill:'rgba(255,255,255,.4)',stroke:'#2a2523','stroke-width':3},net);setTimeout(()=>net.remove(),260);
+ for(const w of walkers){if(Math.hypot(w.pos.x+ux*24-p.x,w.pos.y+uy*24-p.y)<34){tapWalker(w,now);hud();return}}
+ if(now<netUntil){tick('網子在黃大哥手上，等一下！',true);return}
+ let hit=-1,bd=44;
+ for(const [i] of live){const s=SPOTS[i],d=Math.hypot(s.x+ux*28-p.x,s.y+uy*28-p.y);if(d<bd){bd=d;hit=i}}
+ if(hit<0){combo=0;hud();return}
+ const a=live.get(hit),s=SPOTS[hit];
+ if(a.t==='b'){
+  score=Math.max(0,score-5);time-=5;combo=0;tick('😱 被勛哥抓包在玩！扣 5 分和 5 秒',true);fx(s.x,s.y,-60,'-5','#e8453c',24);beep(140,.3,'sawtooth');
+  svg.classList.remove('shake');void svg.getBBox();svg.classList.add('shake');remove(hit,'hit',now);
+ }else{
+  combo++;const pts=(a.t==='g'?5:1)*mult()*(now<feverUntil?2:1);caught++;if(a.t==='g')golds++;score+=pts;chaos=Math.max(0,chaos-3);
+  const pp=mess.lastElementChild;if(pp)pp.remove();
+  if(a.t==='g'){time+=3;fx(s.x,s.y,-60,`+${pts} +3秒`,'#c98a00');tick('✨ 在'+s.n+'抓到金猴！');beep(880,.18,'triangle')}
+  else{fx(s.x,s.y,-60,'+'+pts);tick('在'+s.n+'抓到一隻猴子');beep(520,.08)}
+  if(combo%5===0)fx(s.x,s.y,-86,combo+' 連擊！','#c98a00',18);
+  if(combo%20===0&&now>=feverUntil)startFever(now);
+  remove(hit,'hit',now);
+ }
+ hud();
+});
+
+function start(){
+ gid++;orient();
+ score=0;combo=0;time=60;chaos=0;elapsed=0;
+ actors.innerHTML='';mess.innerHTML='';fxl.innerHTML='';people.innerHTML='';live.clear();cool=new Map();walkers=[];
+ slowUntil=0;netUntil=0;flashUntil=0;feverUntil=0;caught=0;golds=0;frame.classList.remove('fever');$('#lb').hidden=true;huangCount=0;llDone=false;flash.classList.remove('on');tint.setAttribute('opacity',0);
+ $('#start').hidden=true;$('#end').hidden=true;tick('上班囉！猴子出沒注意');hud();beep(660,.12,'triangle');
+ running=true;last=performance.now();nextSpawn=last+500;nextHuang=last+10000;llAt=last+18000+Math.random()*22000;
+ const my=gid;requestAnimationFrame(t=>loop(t,my));
+}
+function end(overrun){
+ running=false;live.forEach(a=>a.w.remove());live.clear();walkers.forEach(w=>w.g.remove());walkers=[];
+ flash.classList.remove('on');tint.setAttribute('opacity',0);frame.classList.remove('fever');
+ lastScore=score;lastCaught=caught;lastGold=golds;
+ $('#submitBox').hidden=!(SCRIPT_URL&&score>0);$('#pname').value=lastName;$('#send').disabled=false;$('#lbMsg').textContent='';
+ const r=[...RANKS].reverse().find(k=>score>=k[0]);
+ $('#endTitle').textContent=overrun?'辦公室被猴子佔領了！':'下班囉！';
+ $('#final').textContent=score;$('#rank').textContent=r[1];
+ let msg=r[2];if(huangCount)msg+=` 黃大哥幫你抓了 ${huangCount} 隻猴子（分數算他的）。`;
+ if(score>best){best=score;msg='新紀錄！'+msg;try{localStorage.setItem('officeMonkeyBest2',best)}catch(e){}}
+ $('#endMsg').textContent=msg;$('#best').textContent=best;$('#end').hidden=false;
+ beep(overrun?160:440,.4,'triangle');
+}
+$('#go').addEventListener('click',start);
+$('#again').addEventListener('click',start);
+$('#retry').addEventListener('click',start);
+$('#lbBtn').addEventListener('click',openLB);
+$('#lbClose').addEventListener('click',()=>{$('#lb').hidden=true});
+$('#send').addEventListener('click',submitScore);
+$('#pname').addEventListener('keydown',e=>{if(e.key==='Enter')submitScore()});
+addEventListener('resize',()=>{if(!running)orient()});
+orient();hud();
+}
+</script>
+</body>
+</html>
